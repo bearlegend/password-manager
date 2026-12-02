@@ -1,5 +1,6 @@
-"""Проверка сложности паролей."""
+"""Проверка и генерация паролей."""
 
+import secrets
 import string
 
 COMMON_PASSWORDS = [
@@ -14,6 +15,9 @@ COMMON_PASSWORDS = [
     "welcome",
     "iloveyou",
 ]
+
+AMBIGUOUS_CHARS = "Il1|O0o'`\"\\"
+
 
 def is_common(password):
     """Проверить, есть ли пароль в списке популярных.
@@ -124,3 +128,87 @@ def get_advice(password):
     if is_common(password):
         advice.append("Этот пароль слишком популярный, придумай другой")
     return advice
+
+
+def _build_groups(include_symbols, exclude_ambiguous):
+    """Сформировать наборы допустимых символов для генерации пароля.
+
+    :param include_symbols: Включать ли спецсимволы.
+    :type include_symbols: bool
+    :param exclude_ambiguous: Исключать ли похожие символы.
+    :type exclude_ambiguous: bool
+    :return: Список строк с символами по группам.
+    :rtype: list[str]
+    """
+    groups = [
+        string.ascii_lowercase,
+        string.ascii_uppercase,
+        string.digits,
+    ]
+    if include_symbols:
+        groups.append(string.punctuation)
+
+    if not exclude_ambiguous:
+        return groups
+
+    filtered = []
+    for group in groups:
+        clean = ""
+        for ch in group:
+            if ch not in AMBIGUOUS_CHARS:
+                clean += ch
+        if clean:
+            filtered.append(clean)
+    return filtered
+
+
+def _shuffle_chars(chars):
+    """Перемешать список символов с помощью модуля secrets.
+
+    :param chars: Список символов (изменяется на месте).
+    :type chars: list[str]
+    :return: Перемешанный список символов.
+    :rtype: list[str]
+    """
+    # Перемешивание Фишера-Йетса: в secrets нет готового shuffle.
+    for i in range(len(chars) - 1, 0, -1):
+        j = secrets.randbelow(i + 1)
+        chars[i], chars[j] = chars[j], chars[i]
+    return chars
+
+
+def generate_password(length, include_symbols=True, exclude_ambiguous=False):
+    """Сгенерировать случайный пароль заданной длины.
+
+    :param length: Желаемая длина пароля (минимум 4).
+    :type length: int
+    :param include_symbols: Использовать ли спецсимволы.
+    :type include_symbols: bool
+    :param exclude_ambiguous: Исключать ли похожие символы.
+    :type exclude_ambiguous: bool
+    :return: Сгенерированный пароль.
+    :rtype: str
+    :raises TypeError: Аргументы имеют неверный тип.
+    """
+    # В Python bool наследуется от int, поэтому проверяем точный тип.
+    if not isinstance(length, int):
+        raise TypeError("Длина должна быть целым числом")
+    if not isinstance(include_symbols, bool):
+        raise TypeError("Параметр include_symbols должен быть bool")
+    if not isinstance(exclude_ambiguous, bool):
+        raise TypeError("Параметр exclude_ambiguous должен быть bool")
+
+    groups = _build_groups(include_symbols, exclude_ambiguous)
+    if length < 4:
+        length = 4
+    alphabet = "".join(groups)
+
+    # Сначала берём по символу из каждой группы, затем добираем длину.
+    chars = []
+    for group in groups:
+        chars.append(secrets.choice(group))
+    while len(chars) < length:
+        chars.append(secrets.choice(alphabet))
+
+    _shuffle_chars(chars)
+    return "".join(chars)
