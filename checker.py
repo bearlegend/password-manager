@@ -191,7 +191,7 @@ def generate_password(length, include_symbols=True, exclude_ambiguous=False):
     :raises TypeError: Аргументы имеют неверный тип.
     """
     # В Python bool наследуется от int, поэтому проверяем точный тип.
-    if not isinstance(length, int):
+    if type(length) is not int:
         raise TypeError("Длина должна быть целым числом")
     if not isinstance(include_symbols, bool):
         raise TypeError("Параметр include_symbols должен быть bool")
