@@ -2,7 +2,10 @@ import pytest
 
 from checker import (
     AMBIGUOUS_CHARS,
+    check_policy,
     check_strength,
+    estimate_entropy_bits,
+    generate_passphrase,
     generate_password,
     get_advice,
     get_character_groups,
@@ -41,6 +44,15 @@ def test_check_strength():
     with pytest.raises(TypeError):
         check_strength(None)
 
+
+def test_entropy_bits():
+    assert estimate_entropy_bits("Aa1!") > 0
+    assert estimate_entropy_bits("") == 0.0
+    assert estimate_entropy_bits("    ") == 0.0
+    with pytest.raises(TypeError):
+        estimate_entropy_bits(42)
+
+
 def test_get_advice():
     tips = get_advice("qwerty")
     assert tips
@@ -71,3 +83,41 @@ def test_generate_password():
         generate_password(12, include_symbols="yes")
     with pytest.raises(TypeError):
         generate_password(12, exclude_ambiguous="no")
+
+
+def test_generate_passphrase():
+    phrase = generate_passphrase(6, capitalize_words=True, include_number=True)
+    words = phrase.split("-")
+    assert len(words) == 7
+    assert words[-1].isdigit()
+    assert all(word[0].isupper() for word in words[:-1])
+
+    with pytest.raises(ValueError):
+        generate_passphrase(5)
+    with pytest.raises(ValueError):
+        generate_passphrase(13)
+    with pytest.raises(ValueError):
+        generate_passphrase(6, separator="")
+    with pytest.raises(TypeError):
+        generate_passphrase("6")
+    with pytest.raises(TypeError):
+        generate_passphrase(6, separator=None)
+    with pytest.raises(TypeError):
+        generate_passphrase(6, capitalize_words="yes")
+
+
+def test_check_policy():
+    result = check_policy("Stepik#54mNb", min_length=12)
+    assert result["valid"]
+    assert result["issues"] == []
+
+    weak = check_policy("qwerty")
+    assert not weak["valid"]
+    assert weak["issues"]
+
+    with pytest.raises(TypeError):
+        check_policy(123)
+    with pytest.raises(TypeError):
+        check_policy("Stepik#54mNb", min_length="12")
+    with pytest.raises(TypeError):
+        check_policy("Stepik#54mNb", require_symbols="yes")

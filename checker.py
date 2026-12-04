@@ -1,5 +1,14 @@
-"""Проверка и генерация паролей."""
+"""Проверка, генерация и анализ паролей.
 
+:var COMMON_PASSWORDS: Список часто используемых паролей.
+:vartype COMMON_PASSWORDS: list[str]
+:var WORDS: Словарь для генерации парольных фраз.
+:vartype WORDS: list[str]
+:var AMBIGUOUS_CHARS: Символы, которые легко перепутать визуально.
+:vartype AMBIGUOUS_CHARS: str
+"""
+
+import math
 import secrets
 import string
 
@@ -14,6 +23,15 @@ COMMON_PASSWORDS = [
     "letmein",
     "welcome",
     "iloveyou",
+]
+
+WORDS = [
+    "apple", "river", "stone", "cloud", "tiger", "forest",
+    "winter", "garden", "planet", "bridge", "coffee", "guitar",
+    "orange", "rocket", "summer", "window", "castle", "school",
+    "camera", "street", "laptop", "mirror", "pencil", "ticket",
+    "market", "island", "silver", "bottle", "pocket", "flower",
+    "butter", "pillow", "hammer", "circle", "button", "tomato",
 ]
 
 AMBIGUOUS_CHARS = "Il1|O0o'`\"\\"
@@ -100,6 +118,39 @@ def check_strength(password):
     if score <= 5:
         return "средний"
     return "сильный"
+
+
+def estimate_entropy_bits(password):
+    """Посчитать примерную энтропию пароля в битах.
+
+    :param password: Пароль для оценки.
+    :type password: str
+    :return: Примерная энтропия в битах.
+    :rtype: float
+    :raises TypeError: Передана не строка.
+    """
+    if not isinstance(password, str):
+        raise TypeError("Пароль должен быть строкой")
+    if not password:
+        return 0.0
+
+    groups = get_character_groups(password)
+    alphabet_size = 0
+    if groups["lower"]:
+        alphabet_size += 26
+    if groups["upper"]:
+        alphabet_size += 26
+    if groups["digits"]:
+        alphabet_size += 10
+    if groups["symbols"]:
+        alphabet_size += len(string.punctuation)
+
+    if alphabet_size == 0:
+        alphabet_size = len(set(password))
+    if alphabet_size <= 1:
+        return 0.0
+    return round(len(password) * math.log2(alphabet_size), 1)
+
 
 def get_advice(password):
     """Вернуть список советов по усилению пароля.
@@ -212,3 +263,85 @@ def generate_password(length, include_symbols=True, exclude_ambiguous=False):
 
     _shuffle_chars(chars)
     return "".join(chars)
+
+
+def generate_passphrase(
+    word_count=6,
+    separator="-",
+    capitalize_words=False,
+    include_number=False,
+):
+    """Собрать парольную фразу из случайных слов словаря.
+
+    :param word_count: Количество слов (от 6 до 12).
+    :type word_count: int
+    :param separator: Разделитель между словами.
+    :type separator: str
+    :param capitalize_words: Писать ли слова с заглавной буквы.
+    :type capitalize_words: bool
+    :param include_number: Добавлять ли двузначное число в конце.
+    :type include_number: bool
+    :return: Готовая парольная фраза.
+    :rtype: str
+    :raises TypeError: Параметры имеют неверный тип.
+    :raises ValueError: Число слов вне диапазона или пуст разделитель.
+    """
+    if type(word_count) is not int:
+        raise TypeError("Количество слов должно быть целым числом")
+    if not isinstance(separator, str):
+        raise TypeError("Разделитель должен быть строкой")
+    if not isinstance(capitalize_words, bool):
+        raise TypeError("Параметр capitalize_words должен быть bool")
+    if not isinstance(include_number, bool):
+        raise TypeError("Параметр include_number должен быть bool")
+    if word_count < 6 or word_count > 12:
+        raise ValueError("Число слов должно быть от 6 до 12")
+    if not separator:
+        raise ValueError("Разделитель не может быть пустым")
+
+    chosen = []
+    for _ in range(word_count):
+        word = secrets.choice(WORDS)
+        if capitalize_words:
+            word = word.capitalize()
+        chosen.append(word)
+
+    phrase = separator.join(chosen)
+    if include_number:
+        number = secrets.randbelow(90) + 10
+        phrase = phrase + separator + str(number)
+    return phrase
+
+
+def check_policy(password, min_length=12, require_symbols=True):
+    """Проверить пароль по длине и обязательным группам символов.
+
+    :param password: Пароль для проверки.
+    :type password: str
+    :param min_length: Минимально допустимая длина.
+    :type min_length: int
+    :param require_symbols: Требовать ли специальный символ.
+    :type require_symbols: bool
+    :return: Словарь с ключами valid (bool) и issues (list[str]).
+    :rtype: dict[str, bool | list[str]]
+    :raises TypeError: Аргументы имеют неверный тип.
+    """
+    if type(min_length) is not int:
+        raise TypeError("Минимальная длина должна быть целым числом")
+    if not isinstance(require_symbols, bool):
+        raise TypeError("Параметр require_symbols должен быть bool")
+
+    groups = get_character_groups(password)
+    issues = []
+    if len(password) < min_length:
+        issues.append(f"Нужно минимум {min_length} символов")
+    if is_common(password):
+        issues.append("Пароль входит в список популярных")
+    if not groups["lower"] or not groups["upper"]:
+        issues.append("Нужны строчные и заглавные буквы")
+    if not groups["digits"]:
+        issues.append("Нужна хотя бы одна цифра")
+    if require_symbols and not groups["symbols"]:
+        issues.append("Нужен специальный символ")
+
+    return {"valid": len(issues) == 0, "issues": issues}
