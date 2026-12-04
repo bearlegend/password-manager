@@ -175,3 +175,130 @@ class Vault:
         except (ValueError, TypeError, KeyError, UnicodeError) as error:
             raise VaultFormatError("Неверный формат хранилища") from error
         self.path, self.salt, self.key, self.records = path, salt, key, records
+
+    def add_record(self, site, login, password, category="Общее", url="", notes=""):
+        """Добавить запись и сохранить файл.
+
+        :param site: Название сайта.
+        :type site: str
+        :param login: Логин.
+        :type login: str
+        :param password: Пароль сайта.
+        :type password: str
+        :param category: Категория записи.
+        :type category: str
+        :param url: Адрес сайта.
+        :type url: str
+        :param notes: Заметка.
+        :type notes: str
+        :return: Копия созданной записи.
+        :rtype: dict[str, str]
+        :raises ValueError: Поля имеют неверный тип или пусты.
+        :raises RuntimeError: Хранилище закрыто.
+        """
+        values = (site, login, password, category, url, notes)
+        if not all(isinstance(x, str) for x in values):
+            raise ValueError("Поля должны быть строками")
+        if not site.strip() or not login.strip() or not password:
+            raise ValueError("Укажите сайт, логин и пароль")
+        new_record = {
+            "id": uuid4().hex, "site": site, "login": login,
+            "password": password, "category": category,
+            "url": url, "notes": notes,
+        }
+        self._change(self.records + [new_record])
+        return new_record.copy()
+
+    def get_all_records(self):
+        """Вернуть копии всех записей.
+
+        :return: Копии записей в порядке добавления.
+        :rtype: list[dict[str, str]]
+        :raises RuntimeError: Хранилище закрыто.
+        """
+        if self.key is None:
+            raise RuntimeError("Сначала откройте хранилище")
+        return [record.copy() for record in self.records]
+
+    def find_record(self, site):
+        """Найти все записи сайта без учёта регистра.
+
+        :param site: Искомое название сайта.
+        :type site: str
+        :return: Копии подходящих записей.
+        :rtype: list[dict[str, str]]
+        :raises RuntimeError: Хранилище закрыто.
+        """
+        return [
+            record for record in self.get_all_records()
+            if record["site"].casefold() == site.casefold()
+        ]
+
+    def update_record(self, index, site=None, login=None, password=None,
+                      category=None, url=None, notes=None):
+        """Изменить указанные поля записи и сохранить файл.
+
+        :param index: Индекс записи, начиная с нуля.
+        :type index: int
+        :param site: Новый сайт или None, чтобы его не менять.
+        :type site: str | None
+        :param login: Новый логин или None.
+        :type login: str | None
+        :param password: Новый пароль сайта или None.
+        :type password: str | None
+        :param category: Новая категория или None.
+        :type category: str | None
+        :param url: Новый адрес или None.
+        :type url: str | None
+        :param notes: Новая заметка или None.
+        :type notes: str | None
+        :return: Копия обновлённой записи.
+        :rtype: dict[str, str]
+        :raises IndexError: Запись с таким индексом отсутствует.
+        :raises ValueError: Новое значение пустое или не строка.
+        :raises RuntimeError: Хранилище закрыто.
+        """
+        records = self.get_all_records()
+        record = records[index]
+        changes = (
+            ("site", site), ("login", login), ("password", password),
+            ("category", category), ("url", url), ("notes", notes),
+        )
+        for field, value in changes:
+            if value is not None:
+                if not isinstance(value, str):
+                    raise ValueError("Поля должны быть строками")
+                if field in ("site", "login", "password") and not value.strip():
+                    raise ValueError("Сайт, логин и пароль не могут быть пустыми")
+                record[field] = value
+        self._change(records)
+        return record.copy()
+
+    def delete_record(self, index):
+        """Удалить запись по индексу и сохранить файл.
+
+        :param index: Индекс записи, начиная с нуля.
+        :type index: int
+        :return: Удалённая запись.
+        :rtype: dict[str, str]
+        :raises IndexError: Запись с таким индексом отсутствует.
+        :raises RuntimeError: Хранилище закрыто.
+        """
+        records = self.get_all_records()
+        deleted = records.pop(index)
+        self._change(records)
+        return deleted
+    def _change(self, records):
+        """Сохранить новый список или вернуть старый при ошибке.
+
+        :param records: Новый список записей.
+        :type records: list[dict[str, str]]
+        """
+        old_records = self.records
+        self.records = records
+        try:
+            self._save()
+        except Exception:
+            # При ошибке записи возвращаем прежнее состояние памяти.
+            self.records = old_records
+            raise
