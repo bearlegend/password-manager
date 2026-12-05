@@ -4,7 +4,7 @@
 :vartype COMMON_PASSWORDS: list[str]
 :var WORDS: Словарь для генерации парольных фраз.
 :vartype WORDS: list[str]
-:var AMBIGUOUS_CHARS: Символы, которые легко перепутать визуально.
+:var AMBIGUOUS_CHARS: Похожие символы.
 :vartype AMBIGUOUS_CHARS: str
 """
 
@@ -345,3 +345,110 @@ def check_policy(password, min_length=12, require_symbols=True):
         issues.append("Нужен специальный символ")
 
     return {"valid": len(issues) == 0, "issues": issues}
+
+
+def _validate_record_list(records):
+    """Проверить, что передан список записей с полем password.
+
+    :param records: Записи со строковым полем password.
+    :type records: list[dict]
+    :return: Проверенный список записей.
+    :rtype: list[dict]
+    :raises TypeError: Передан не список словарей или пароль не строка.
+    :raises ValueError: В записи нет поля password.
+    """
+    if not isinstance(records, (list, tuple)):
+        raise TypeError("Ожидался список записей")
+
+    result = []
+    for record in records:
+        if not isinstance(record, dict):
+            raise TypeError("Каждая запись должна быть словарём")
+        if "password" not in record:
+            raise ValueError("В записи отсутствует поле password")
+        if not isinstance(record["password"], str):
+            raise TypeError("Поле password должно быть строкой")
+        result.append(record)
+    return result
+
+
+def find_reused_passwords(records):
+    """Найти группы записей с одинаковыми паролями.
+
+    :param records: Записи с ключами password, site и login.
+    :type records: list[dict]
+    :return: Группы словарей с ключами site и login.
+    :rtype: list[list[dict[str, str]]]
+    :raises TypeError: Переданы некорректные типы данных.
+    :raises ValueError: В записи нет ключа password.
+    """
+    validated = _validate_record_list(records)
+    groups = {}
+    for record in validated:
+        pwd = record["password"]
+        if pwd not in groups:
+            groups[pwd] = []
+        groups[pwd].append({
+            "site": record.get("site", ""),
+            "login": record.get("login", ""),
+        })
+
+    reused = []
+    for accounts in groups.values():
+        if len(accounts) > 1:
+            reused.append(accounts)
+    return reused
+
+
+def audit_records(records):
+    """Найти записи со слабыми или повторяющимися паролями.
+
+    :param records: Список записей из хранилища.
+    :type records: list[dict]
+    :return: Проблемные записи с полями id, site, login и issues.
+    :rtype: list[dict[str, str | list[str]]]
+    :raises TypeError: Переданы некорректные типы данных.
+    :raises ValueError: В записи нет ключа password.
+    """
+    validated = _validate_record_list(records)
+    counts = {}
+    for record in validated:
+        pwd = record["password"]
+        counts[pwd] = counts.get(pwd, 0) + 1
+
+    findings = []
+    for record in validated:
+        pwd = record["password"]
+        issues = []
+        if check_strength(pwd) == "слабый":
+            issues.append("слабый пароль")
+        if counts[pwd] > 1:
+            issues.append("пароль используется повторно")
+        if issues:
+            findings.append({
+                "id": record.get("id", ""),
+                "site": record.get("site", ""),
+                "login": record.get("login", ""),
+                "issues": issues,
+            })
+    return findings
+
+
+def password_profile(password):
+    """Собрать основные характеристики пароля в один словарь.
+
+    :param password: Пароль для анализа.
+    :type password: str
+    :return: Словарь с ключами length, groups, strength,
+        estimated_entropy_bits и advice.
+    :rtype: dict[str, object]
+    :raises TypeError: Передана не строка.
+    """
+    groups = get_character_groups(password)
+    return {
+        "length": len(password),
+        "groups": groups,
+        "strength": check_strength(password),
+        "estimated_entropy_bits": estimate_entropy_bits(password),
+        "advice": get_advice(password),
+    }

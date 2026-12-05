@@ -2,14 +2,17 @@ import pytest
 
 from checker import (
     AMBIGUOUS_CHARS,
+    audit_records,
     check_policy,
     check_strength,
     estimate_entropy_bits,
+    find_reused_passwords,
     generate_passphrase,
     generate_password,
     get_advice,
     get_character_groups,
     is_common,
+    password_profile,
 )
 
 
@@ -121,3 +124,67 @@ def test_check_policy():
         check_policy("Stepik#54mNb", min_length="12")
     with pytest.raises(TypeError):
         check_policy("Stepik#54mNb", require_symbols="yes")
+
+
+def test_find_reused_passwords():
+    records = [
+        {"id": "1", "site": "vk", "login": "ivan", "password": "qwerty"},
+        {"id": "2", "site": "mail.ru", "login": "dima", "password": "qwerty"},
+        {
+            "id": "3",
+            "site": "github",
+            "login": "olga",
+            "password": "G1tHub#83kLm",
+        },
+    ]
+    reused = find_reused_passwords(records)
+    assert len(reused) == 1
+    assert len(reused[0]) == 2
+    assert find_reused_passwords([records[2]]) == []
+
+    with pytest.raises(TypeError):
+        find_reused_passwords("bad_input")
+    with pytest.raises(TypeError):
+        find_reused_passwords(["bad"])
+    with pytest.raises(ValueError):
+        find_reused_passwords([{"site": "vk"}])
+    with pytest.raises(TypeError):
+        find_reused_passwords([{"password": 123}])
+
+
+def test_audit_records():
+    records = [
+        {"id": "1", "site": "vk", "login": "ivan", "password": "qwerty"},
+        {"id": "2", "site": "mail.ru", "login": "dima", "password": "qwerty"},
+        {
+            "id": "3",
+            "site": "ozon",
+            "login": "olga",
+            "password": "Ozon$45qWert",
+        },
+    ]
+    findings = audit_records(records)
+    assert len(findings) == 2
+    assert all("слабый пароль" in item["issues"] for item in findings)
+    assert all("qwerty" not in str(item) for item in findings)
+    assert audit_records([records[2]]) == []
+
+    with pytest.raises(TypeError):
+        audit_records(None)
+    with pytest.raises(ValueError):
+        audit_records([{"site": "vk"}])
+
+
+def test_password_profile():
+    weak_profile = password_profile("abc")
+    assert weak_profile["length"] == 3
+    assert weak_profile["strength"] == "слабый"
+    assert weak_profile["estimated_entropy_bits"] > 0
+    assert weak_profile["advice"]
+
+    strong_profile = password_profile("Misha_94!Pass")
+    assert strong_profile["strength"] == "сильный"
+    assert strong_profile["advice"] == []
+
+    with pytest.raises(TypeError):
+        password_profile(123)
