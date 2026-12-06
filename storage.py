@@ -288,6 +288,25 @@ class Vault:
         deleted = records.pop(index)
         self._change(records)
         return deleted
+
+    def delete_site(self, site):
+        """Удалить все записи сайта одним сохранением.
+
+        :param site: Название сайта.
+        :type site: str
+        :return: True, если найдены записи для удаления.
+        :rtype: bool
+        """
+        records = self.get_all_records()
+        remaining = [
+            record for record in records
+            if record["site"].casefold() != site.casefold()
+        ]
+        if len(remaining) == len(records):
+            return False
+        self._change(remaining)
+        return True
+
     def _change(self, records):
         """Сохранить новый список или вернуть старый при ошибке.
 
