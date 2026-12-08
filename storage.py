@@ -321,3 +321,94 @@ class Vault:
             # При ошибке записи возвращаем прежнее состояние памяти.
             self.records = old_records
             raise
+
+
+# Общий объект нужен консольному main.py, который вызывает функции модуля.
+_vault = Vault()
+_vault_path = None
+
+
+def set_vault_path(path):
+    """Выбрать файл хранилища. :param path: Путь к файлу."""
+    global _vault_path
+    _vault.close_vault()
+    _vault_path = Path(path)
+
+
+def vault_exists():
+    """Проверить наличие файла. :return: True, если файл существует."""
+    return _vault_path is not None and _vault_path.is_file()
+
+
+def is_unlocked():
+    """Проверить состояние. :return: True, если ключ загружен."""
+    return _vault.key is not None
+
+
+def initialize_vault(master_password):
+    """Создать выбранный файл. :param master_password: Мастер-пароль."""
+    path = _vault_path
+    if path is None:
+        raise VaultError("Сначала укажите путь к хранилищу")
+    _vault.create_vault(path, master_password)
+
+
+def unlock_vault(master_password):
+    """Открыть выбранный файл. :param master_password: Мастер-пароль."""
+    path = _vault_path
+    if path is None:
+        raise VaultError("Сначала укажите путь к хранилищу")
+    _vault.open_vault(path, master_password)
+
+
+def lock_vault():
+    """Очистить расшифрованные записи и ключ из объекта."""
+    _vault.close_vault()
+
+
+def add_record(site, login, password, category="Общее", url="", notes=""):
+    """Добавить запись. :return: Созданная запись со своим ID."""
+    return _vault.add_record(site, login, password, category, url, notes)
+
+
+def get_all_records():
+    """Вернуть копии всех записей. :return: Список словарей."""
+    return _vault.get_all_records()
+
+
+def find_record(site):
+    """Найти первую запись сайта. :return: Словарь или None."""
+    matches = _vault.find_record(site)
+    return matches[0] if matches else None
+
+
+def search_records(query):
+    """Найти записи по текстовым полям. :return: Список словарей."""
+    query = query.casefold()
+    return [
+        record for record in _vault.get_all_records()
+        if any(query in record[field].casefold()
+               for field in ("site", "login", "category", "url", "notes"))
+    ]
+
+
+def update_record(record_id, **changes):
+    """Обновить запись по ID. :return: Обновлённая запись или None."""
+    for index, record in enumerate(_vault.get_all_records()):
+        if record["id"] == record_id:
+            return _vault.update_record(index, **changes)
+    return None
+
+
+def delete_record_by_id(record_id):
+    """Удалить запись по ID. :return: True, если запись была найдена."""
+    for index, record in enumerate(_vault.get_all_records()):
+        if record["id"] == record_id:
+            _vault.delete_record(index)
+            return True
+    return False
+
+
+def delete_record(site):
+    """Удалить все записи сайта. :return: True, если они были найдены."""
+    return _vault.delete_site(site)
