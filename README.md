@@ -4,6 +4,8 @@
 
 ## Запуск
 
+Запуск с указанием файла хранилища:
+
 ```bash
-python main.py
+python main.py --vault data/vault.json
 ```
