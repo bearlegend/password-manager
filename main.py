@@ -517,8 +517,9 @@ def main(argv=None):
     try:
         args = parse_arguments(argv)
         selected_path = choose_vault_path(args.vault)
-        set_vault_path(selected_path)
-        if not open_or_create_vault(selected_path):
+        vault_path = validate_vault_path(selected_path)
+        set_vault_path(vault_path)
+        if not open_or_create_vault(vault_path):
             return
 
         while is_unlocked():
@@ -551,13 +552,14 @@ def main(argv=None):
                 TypeError,
                 ValueError,
                 LookupError,
+                RuntimeError,
                 OSError,
                 VaultError,
             ) as error:
                 print("Не удалось выполнить действие:", error)
     except (EOFError, KeyboardInterrupt):
         print("\nЗавершение работы")
-    except (TypeError, OSError, ValueError, VaultError) as error:
+    except (TypeError, OSError, ValueError, RuntimeError, VaultError) as error:
         print("Не удалось запустить программу:", error)
     finally:
         if is_unlocked():
