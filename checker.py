@@ -4,7 +4,7 @@
 :vartype COMMON_PASSWORDS: list[str]
 :var WORDS: Словарь для генерации парольных фраз.
 :vartype WORDS: list[str]
-:var AMBIGUOUS_CHARS: Похожие символы.
+:var AMBIGUOUS_CHARS: Символы, которые легко перепутать визуально.
 :vartype AMBIGUOUS_CHARS: str
 """
 
