@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+import storage
 from storage import Vault
 
 
@@ -44,3 +45,23 @@ def test_records():
         assert vault.get_all_records() == []
         with pytest.raises(IndexError):
             vault.delete_record(0)
+
+
+def test_main_storage_functions():
+    with tempfile.TemporaryDirectory() as folder:
+        storage.set_vault_path(Path(folder) / "vault.json")
+        storage.initialize_vault("master password")
+        try:
+            record = storage.add_record("example.org", "alice", "secret")
+            assert storage.find_record("example.org")["id"] == record["id"]
+            assert storage.find_record("missing") is None
+            assert len(storage.search_records("alice")) == 1
+            assert storage.search_records("missing") == []
+            assert storage.update_record(record["id"], notes="note")["notes"] == "note"
+            assert storage.update_record("missing", notes="note") is None
+            assert storage.delete_record_by_id(record["id"])
+            assert not storage.delete_record_by_id(record["id"])
+        finally:
+            storage.lock_vault()
+        with pytest.raises(RuntimeError):
+            storage.get_all_records()
