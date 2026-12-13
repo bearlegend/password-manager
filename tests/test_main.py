@@ -34,6 +34,20 @@ def test_choose_vault_path(monkeypatch):
     assert main.choose_vault_path() == "vault.json"
 
 
+def test_validate_vault_path(tmp_path):
+    custom = tmp_path / "sub" / "custom.json"
+    assert main.validate_vault_path(custom) == custom
+    assert main.validate_vault_path("data/vault.json") == Path("data/vault.json")
+    with pytest.raises(ValueError):
+        main.validate_vault_path("")
+    with pytest.raises(ValueError):
+        main.validate_vault_path("   ")
+    with pytest.raises(ValueError):
+        main.validate_vault_path("bad\0path.json")
+    with pytest.raises(ValueError):
+        main.validate_vault_path(123)
+
+
 def test_show_menu(capsys):
     main.show_menu()
     output = capsys.readouterr().out
@@ -133,3 +147,100 @@ def test_menu_generate(monkeypatch, capsys):
     assert "не меньше 6" in out
     phrase = out.strip().splitlines()[-1]
     assert len(phrase.split("-")) == 7
+
+
+def test_menu_add(cli_vault, monkeypatch, capsys):
+    inputs = iter(("github", "misha", "Учёба", "https://github.com", "лабы"))
+    monkeypatch.setattr("builtins.input", lambda _: next(inputs))
+    monkeypatch.setattr(main, "getpass", lambda _: "qwerty")
+    main.menu_add()
+    out = capsys.readouterr().out
+    assert "Запись сохранена" in out
+    assert "не соответствует" in out
+
+    empty_inputs = iter(("", "misha", "", "", ""))
+    monkeypatch.setattr("builtins.input", lambda _: next(empty_inputs))
+    monkeypatch.setattr(main, "getpass", lambda _: "G1tHub#83kLm")
+    with pytest.raises(ValueError):
+        main.menu_add()
+
+
+def test_show_record(capsys):
+    record = {
+        "id": "1",
+        "site": "vk",
+        "login": "misha",
+        "password": "VkPass!72qWe",
+        "category": "Соцсети",
+        "url": "https://vk.com",
+        "notes": "основной",
+    }
+    main.show_record(record, number=1, reveal_password=False)
+    hidden = capsys.readouterr().out
+    assert "VkPass!72qWe" not in hidden
+    assert "1. vk - misha" in hidden
+
+    main.show_record(record, number=None, reveal_password=True)
+    revealed = capsys.readouterr().out
+    assert revealed.startswith("vk - misha")
+    assert "VkPass!72qWe" in revealed
+
+    with pytest.raises(KeyError):
+        main.show_record({"site": "vk"})
+
+
+def test_menu_find_and_show_all(cli_vault, monkeypatch, capsys):
+    main.menu_show_all()
+    assert "Записей пока нет" in capsys.readouterr().out
+
+    monkeypatch.setattr("builtins.input", lambda _: "ozon")
+    main.menu_find()
+    assert "Не найдено" in capsys.readouterr().out
+
+    storage.add_record("VK", "misha", "VkPass!72qWe")
+    inputs = iter(("vk", "д"))
+    monkeypatch.setattr("builtins.input", lambda _: next(inputs))
+    main.menu_find()
+    assert "VkPass!72qWe" in capsys.readouterr().out
+
+    monkeypatch.setattr("builtins.input", lambda _: "н")
+    main.menu_show_all()
+    out = capsys.readouterr().out
+    assert "VK - misha" in out
+    assert "VkPass!72qWe" not in out
+
+
+def test_menu_update(cli_vault, monkeypatch, capsys):
+    main.menu_update()
+    assert "Записей пока нет" in capsys.readouterr().out
+
+    storage.add_record("mail.ru", "ivan", "MailRu%81zXc")
+    no_changes = iter(("1", "", "", "", "", ""))
+    monkeypatch.setattr("builtins.input", lambda _: next(no_changes))
+    monkeypatch.setattr(main, "getpass", lambda _: "")
+    main.menu_update()
+    assert "Изменений нет" in capsys.readouterr().out
+
+    updates = iter(("1", "", "", "Почта", "", "обновлено"))
+    monkeypatch.setattr("builtins.input", lambda _: next(updates))
+    monkeypatch.setattr(main, "getpass", lambda _: "Ozon$45qWert")
+    main.menu_update()
+    assert "Запись обновлена" in capsys.readouterr().out
+    assert storage.find_record("mail.ru")["notes"] == "обновлено"
+
+
+def test_menu_delete_one(cli_vault, monkeypatch, capsys):
+    main.menu_delete_one()
+    assert "Записей пока нет" in capsys.readouterr().out
+
+    storage.add_record("mail.ru", "ivan", "MailRu%81zXc")
+    cancel_inputs = iter(("1", "н"))
+    monkeypatch.setattr("builtins.input", lambda _: next(cancel_inputs))
+    main.menu_delete_one()
+    assert "Удаление отменено" in capsys.readouterr().out
+
+    confirm_inputs = iter(("1", "д"))
+    monkeypatch.setattr("builtins.input", lambda _: next(confirm_inputs))
+    main.menu_delete_one()
+    assert "Удалено" in capsys.readouterr().out
+    assert storage.get_all_records() == []
