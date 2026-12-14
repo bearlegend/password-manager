@@ -244,3 +244,68 @@ def test_menu_delete_one(cli_vault, monkeypatch, capsys):
     main.menu_delete_one()
     assert "Удалено" in capsys.readouterr().out
     assert storage.get_all_records() == []
+
+
+def test_menu_search_and_audit(cli_vault, monkeypatch, capsys):
+    storage.add_record("vk", "misha", "qwerty", notes="учёба")
+    storage.add_record("mail.ru", "dima", "qwerty", notes="почта")
+
+    monkeypatch.setattr("builtins.input", lambda _: "учёба")
+    main.menu_search()
+    assert "vk - misha" in capsys.readouterr().out
+
+    monkeypatch.setattr("builtins.input", lambda _: "несуществующий")
+    main.menu_search()
+    assert "Совпадений нет" in capsys.readouterr().out
+
+    main.menu_audit()
+    audit_out = capsys.readouterr().out
+    assert "Записей с проблемами: 2" in audit_out
+    assert "qwerty" not in audit_out
+
+    storage.delete_record("vk")
+    storage.delete_record("mail.ru")
+    main.menu_audit()
+    assert "Проблем не найдено" in capsys.readouterr().out
+
+
+def test_menu_delete_site(cli_vault, monkeypatch, capsys):
+    monkeypatch.setattr("builtins.input", lambda _: "")
+    main.menu_delete_site()
+    assert "не может быть пустым" in capsys.readouterr().out
+
+    monkeypatch.setattr("builtins.input", lambda _: "ozon")
+    main.menu_delete_site()
+    assert "Не найдено" in capsys.readouterr().out
+
+    storage.add_record("GitHub", "misha", "G1tHub#83kLm")
+    cancel_inputs = iter(("github", "н"))
+    monkeypatch.setattr("builtins.input", lambda _: next(cancel_inputs))
+    main.menu_delete_site()
+    assert "Удаление отменено" in capsys.readouterr().out
+
+    confirm_inputs = iter(("github", "д"))
+    monkeypatch.setattr("builtins.input", lambda _: next(confirm_inputs))
+    main.menu_delete_site()
+    assert "Удалено" in capsys.readouterr().out
+
+
+def test_main_session(tmp_path, monkeypatch, capsys):
+    vault_path = tmp_path / "session" / "vault.json"
+    inputs = iter(("д", "5", "0"))
+    secrets_seq = iter(("session_vault_key1", "session_vault_key1"))
+    monkeypatch.setattr("builtins.input", lambda _: next(inputs))
+    monkeypatch.setattr(main, "getpass", lambda _: next(secrets_seq))
+
+    main.main(["--vault", str(vault_path)])
+    out = capsys.readouterr().out
+    assert "Хранилище создано и открыто." in out
+    assert "Записей пока нет" in out
+    assert "Хранилище заблокировано" in out
+    assert not storage.is_unlocked()
+
+    main.main(["--vault", ""])
+    assert "Не удалось запустить программу" in capsys.readouterr().out
+    main.main(["--vault", "bad\0path"])
+    assert "Не удалось запустить программу" in capsys.readouterr().out
+    storage.set_vault_path("vault.json")

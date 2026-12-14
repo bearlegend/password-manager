@@ -491,7 +491,7 @@ def menu_delete_site():
         matches = [
             item
             for item in get_all_records()
-            if item["site"].lower() == site.lower()
+            if item["site"].casefold() == site.casefold()
         ]
         if not matches:
             raise LookupError("Не найдено")
